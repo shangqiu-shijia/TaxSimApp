@@ -19,6 +19,10 @@
         </activity>
 
         <activity
+            android:name=".QueryActivity"
+            android:exported="false" />
+
+        <activity
             android:name=".MainActivity"
             android:exported="false" />
 
