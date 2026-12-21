@@ -1,167 +1,164 @@
 package com.example.taxsim
 
 import android.app.AlertDialog
-import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.text.InputType
 import android.view.LayoutInflater
-import android.widget.*
+import android.view.View
+import android.widget.ArrayAdapter
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.Spinner
+import android.widget.TextView
+import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
-import org.json.JSONArray
-import org.json.JSONObject
-import java.util.Locale
-
-data class TaxRecord(
-    val month: String,
-    val income: Double,
-    val tax: Double,
-    val company: String,
-    val taxId: String,
-    val authority: String
-)
+import java.util.UUID
 
 class MainActivity : AppCompatActivity() {
 
-    private val records = mutableListOf<TaxRecord>()
-    private val years = arrayOf("2026", "2025", "2024", "2023")
+    private var records = mutableListOf<TaxRecord>()
     private var currentYear = "2026"
+    private var selectedTypes = arrayListOf("工资薪金", "劳务报酬", "稿酬", "特许权使用费")
 
     private lateinit var listContainer: LinearLayout
     private lateinit var tvTotalIncome: TextView
     private lateinit var tvTotalTax: TextView
-    private lateinit var tvCurrentYear: TextView
+    private lateinit var tvSummaryIncomeLabel: TextView
+    private lateinit var tvSummaryTaxLabel: TextView
+    private lateinit var tvEmpty: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
+        UiUtils.applyStatusBar(this, "#FFFFFF", true)
 
         currentYear = intent.getStringExtra("selected_year") ?: "2026"
+        intent.getStringArrayListExtra("selected_types")?.let {
+            if (it.isNotEmpty()) selectedTypes = it
+        }
 
         listContainer = findViewById(R.id.listContainer)
         tvTotalIncome = findViewById(R.id.tvTotalIncome)
         tvTotalTax = findViewById(R.id.tvTotalTax)
-        tvCurrentYear = findViewById(R.id.tvCurrentYear)
+        tvSummaryIncomeLabel = findViewById(R.id.tvSummaryIncomeLabel)
+        tvSummaryTaxLabel = findViewById(R.id.tvSummaryTaxLabel)
+        tvEmpty = findViewById(R.id.tvEmpty)
 
-        findViewById<TextView>(R.id.btnBack).setOnClickListener { finish() }
-        findViewById<TextView>(R.id.btnBatchAppeal).setOnClickListener {
-            Toast.makeText(this, "当前无可批量申诉记录", Toast.LENGTH_SHORT).show()
-        }
-
-        // 点击年度栏弹出年度筛选弹窗
-        findViewById<LinearLayout>(R.id.btnYearFilter).setOnClickListener {
+        findViewById<View>(R.id.btnBack).setOnClickListener { finish() }
+        findViewById<View>(R.id.btnIncomeTip).setOnClickListener {
             AlertDialog.Builder(this)
-                .setTitle("选择纳税年度")
-                .setItems(years.map { "${it}年" }.toTypedArray()) { _, which ->
-                    currentYear = years[which]
-                    renderList()
-                }
+                .setTitle("提示")
+                .setMessage("该合计金额为当前所选纳税年度与所得类型下已申报记录的收入及税额之和。")
+                .setPositiveButton("知道了", null)
                 .show()
         }
 
-        // 隐藏入口：长按顶部标题“收入纳税明细”弹出数据编辑面板
-        findViewById<TextView>(R.id.tvTitle).setOnLongClickListener {
-            showManageDialog()
+        // 隐藏入口：长按顶部标题或长按“批量申诉”可新增记录或恢复默认计算数据
+        findViewById<View>(R.id.tvTitle).setOnLongClickListener {
+            showQuickMenu()
+            true
+        }
+        findViewById<View>(R.id.btnBatchAppeal).setOnClickListener {
+            Toast.makeText(this, "当前无可批量申诉记录", Toast.LENGTH_SHORT).show()
+        }
+        findViewById<View>(R.id.btnBatchAppeal).setOnLongClickListener {
+            showQuickMenu()
             true
         }
 
-        loadRecords()
+        records = TaxStore.load(this)
         renderList()
     }
 
-    private fun loadRecords() {
-        val prefs = getSharedPreferences("tax_sim_prefs", Context.MODE_PRIVATE)
-        val savedJson = prefs.getString("records_json", null)
-        records.clear()
-
-        if (savedJson != null) {
-            val arr = JSONArray(savedJson)
-            for (i in 0 until arr.length()) {
-                val obj = arr.getJSONObject(i)
-                records.add(
-                    TaxRecord(
-                        month = obj.getString("month"),
-                        income = obj.getDouble("income"),
-                        tax = obj.getDouble("tax"),
-                        company = obj.getString("company"),
-                        taxId = obj.optString("taxId", "91110108MA01888888"),
-                        authority = obj.optString("authority", "国家税务总局北京市海淀区税务局")
-                    )
-                )
-            }
-        } else {
-            val c = "北京示例科技有限公司"
-            val id = "91110108MA01888888"
-            val auth = "国家税务总局北京市海淀区税务局"
-            records.add(TaxRecord("2026-11", 18500.00, 415.00, c, id, auth))
-            records.add(TaxRecord("2026-10", 18500.00, 415.00, c, id, auth))
-            records.add(TaxRecord("2026-09", 18500.00, 415.00, c, id, auth))
-            records.add(TaxRecord("2025-12", 18000.00, 390.00, c, id, auth))
-            saveRecords()
-        }
-    }
-
-    private fun saveRecords() {
-        val arr = JSONArray()
-        for (r in records) {
-            val obj = JSONObject().apply {
-                put("month", r.month)
-                put("income", r.income)
-                put("tax", r.tax)
-                put("company", r.company)
-                put("taxId", r.taxId)
-                put("authority", r.authority)
-            }
-            arr.put(obj)
-        }
-        getSharedPreferences("tax_sim_prefs", Context.MODE_PRIVATE)
-            .edit()
-            .putString("records_json", arr.toString())
-            .apply()
+    override fun onResume() {
+        super.onResume()
+        records = TaxStore.load(this)
+        renderList()
     }
 
     private fun renderList() {
-        tvCurrentYear.text = "${currentYear}年 ▾"
+        val yearInt = currentYear.toIntOrNull() ?: 2026
+        if (yearInt >= 2024) {
+            tvSummaryIncomeLabel.text = "个人所得税申报收入 "
+            tvSummaryTaxLabel.text = "已申报个人所得税额："
+        } else {
+            tvSummaryIncomeLabel.text = "收入合计 "
+            tvSummaryTaxLabel.text = "已申报税额合计："
+        }
+
         listContainer.removeAllViews()
 
-        val filtered = records.filter { it.month.startsWith(currentYear) }
+        val filtered = records
+            .filter { it.month.startsWith(currentYear) && selectedTypes.contains(it.category) }
+            .sortedWith(
+                compareByDescending<TaxRecord> { it.month }
+                    .thenBy {
+                        when {
+                            it.subCategory == "全年一次性奖金收入" -> 0
+                            it.category == "劳务报酬" -> 1
+                            else -> 2
+                        }
+                    }
+            )
+
         var sumIncome = 0.0
         var sumTax = 0.0
 
         val inflater = LayoutInflater.from(this)
         for (record in filtered) {
-            sumIncome += record.income
-            sumTax += record.tax
+            sumIncome = TaxCalc.round2(sumIncome + record.income)
+            sumTax = TaxCalc.round2(sumTax + record.tax)
 
             val itemView = inflater.inflate(R.layout.item_tax_record, listContainer, false)
+            itemView.findViewById<TextView>(R.id.tvCategory).text = record.category
             itemView.findViewById<TextView>(R.id.tvMonth).text = record.month
-            itemView.findViewById<TextView>(R.id.tvCompany).text = "扣缴义务人：${record.company}"
-            itemView.findViewById<TextView>(R.id.tvIncome).text =
-                String.format(Locale.US, "收入：%.2f元", record.income)
-            itemView.findViewById<TextView>(R.id.tvTax).text =
-                String.format(Locale.US, "已申报税额：%.2f元", record.tax)
+            itemView.findViewById<TextView>(R.id.tvSubCategory).text = "所得项目小类：${record.subCategory}"
+            itemView.findViewById<TextView>(R.id.tvCompany).text =
+                "扣缴义务人：${TaxCalc.truncateCompany(record.company)}"
+            itemView.findViewById<TextView>(R.id.tvIncome).text = "收入：${TaxCalc.fmtYuan(record.income)}"
+            itemView.findViewById<TextView>(R.id.tvTax).text = "已申报税额：${TaxCalc.fmtYuan(record.tax)}"
 
             itemView.setOnClickListener {
                 val intent = Intent(this, DetailActivity::class.java).apply {
-                    putExtra("month", record.month)
-                    putExtra("income", record.income)
-                    putExtra("tax", record.tax)
-                    putExtra("company", record.company)
-                    putExtra("taxId", record.taxId)
-                    putExtra("authority", record.authority)
+                    putExtra("record_id", record.id)
                 }
                 startActivity(intent)
             }
 
             itemView.setOnLongClickListener {
                 AlertDialog.Builder(this)
-                    .setTitle("删除该月记录")
-                    .setMessage("确定删除 ${record.month} 的记录吗？")
-                    .setPositiveButton("删除") { _, _ ->
-                        records.remove(record)
-                        saveRecords()
-                        renderList()
+                    .setTitle("${record.month} · ${record.subCategory}")
+                    .setItems(
+                        arrayOf(
+                            "编辑这条记录",
+                            "新增一条记录",
+                            "按公式重算本年工资个税",
+                            "删除这条记录",
+                            "恢复默认精确数据"
+                        )
+                    ) { _, which ->
+                        when (which) {
+                            0 -> showEditDialog(record)
+                            1 -> showEditDialog(null)
+                            2 -> {
+                                TaxCalc.recalculateSalaryYear(records, currentYear, record.company)
+                                TaxStore.save(this, records)
+                                renderList()
+                                Toast.makeText(this, "已重算 $currentYear 年累计预扣税额", Toast.LENGTH_SHORT).show()
+                            }
+                            3 -> {
+                                records.removeAll { it.id == record.id }
+                                if (record.subCategory == "正常工资薪金") {
+                                    TaxCalc.recalculateSalaryYear(records, currentYear, record.company)
+                                }
+                                TaxStore.save(this, records)
+                                renderList()
+                            }
+                            4 -> confirmReset()
+                        }
                     }
-                    .setNegativeButton("取消", null)
                     .show()
                 true
             }
@@ -169,65 +166,184 @@ class MainActivity : AppCompatActivity() {
             listContainer.addView(itemView)
         }
 
-        tvTotalIncome.text = String.format(Locale.US, "%.2f元", sumIncome)
-        tvTotalTax.text = String.format(Locale.US, "%.2f元", sumTax)
+        tvEmpty.visibility = if (filtered.isEmpty()) View.VISIBLE else View.GONE
+        tvTotalIncome.text = TaxCalc.fmtYuan(sumIncome)
+        tvTotalTax.text = TaxCalc.fmtYuan(sumTax)
     }
 
-    private fun showManageDialog() {
+    private fun showQuickMenu() {
+        AlertDialog.Builder(this)
+            .setTitle("数据管理")
+            .setItems(arrayOf("新增一条记录", "重算当前年度工资薪金税额", "恢复默认精确数据（2024-2026及2020）")) { _, which ->
+                when (which) {
+                    0 -> showEditDialog(null)
+                    1 -> {
+                        val companies = records
+                            .filter { it.month.startsWith(currentYear) && it.subCategory == "正常工资薪金" }
+                            .map { it.company }
+                            .distinct()
+                        companies.forEach { TaxCalc.recalculateSalaryYear(records, currentYear, it) }
+                        TaxStore.save(this, records)
+                        renderList()
+                        Toast.makeText(this, "重算完成", Toast.LENGTH_SHORT).show()
+                    }
+                    2 -> confirmReset()
+                }
+            }
+            .show()
+    }
+
+    private fun confirmReset() {
+        AlertDialog.Builder(this)
+            .setTitle("恢复默认数据")
+            .setMessage("确定重置为默认计算好的 2024-2026 月度收入（15000+3000）、2025/2026 奖金及 2020 样本吗？")
+            .setPositiveButton("确定") { _, _ ->
+                records = TaxStore.reset(this)
+                renderList()
+                Toast.makeText(this, "已恢复默认数据", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("取消", null)
+            .show()
+    }
+
+    private fun showEditDialog(existing: TaxRecord?) {
+        val scroll = ScrollView(this)
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(50, 30, 50, 10)
+            setPadding(48, 28, 48, 12)
+        }
+        scroll.addView(layout)
+
+        fun addLabel(text: String) {
+            layout.addView(TextView(this).apply {
+                this.text = text
+                textSize = 12f
+                setTextColor(android.graphics.Color.parseColor("#666666"))
+                setPadding(0, 14, 0, 2)
+            })
         }
 
-        val last = records.firstOrNull()
+        val subTypes = arrayOf("正常工资薪金", "全年一次性奖金收入", "一般劳务报酬所得", "其他连续劳务报酬")
+        addLabel("所得项目小类")
+        val spSub = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, subTypes)
+            val idx = if (existing != null) subTypes.indexOf(existing.subCategory).coerceAtLeast(0) else 0
+            setSelection(idx)
+        }
+        layout.addView(spSub)
+
+        addLabel("税款所属期（格式 YYYY-MM）")
         val etMonth = EditText(this).apply {
-            hint = "月份（如 ${currentYear}-12）"
-            setText("${currentYear}-12")
+            setText(existing?.month ?: "$currentYear-12")
         }
-        val etIncome = EditText(this).apply {
-            hint = "收入金额（如 20000）"
-            inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
-        }
-        val etTax = EditText(this).apply {
-            hint = "已申报税额（如 450）"
-            inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
-        }
-        val etCompany = EditText(this).apply {
-            hint = "扣缴义务人（公司全称）"
-            setText(last?.company ?: "北京示例科技有限公司")
-        }
-        val etTaxId = EditText(this).apply {
-            hint = "纳税人识别号"
-            setText(last?.taxId ?: "91110108MA01888888")
-        }
-        val etAuth = EditText(this).apply {
-            hint = "主管税务机关"
-            setText(last?.authority ?: "国家税务总局北京市海淀区税务局")
-        }
-
         layout.addView(etMonth)
+
+        addLabel("收入金额（元）")
+        val etIncome = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+            setText(if (existing != null) TaxCalc.fmt(existing.income) else "")
+        }
         layout.addView(etIncome)
+
+        addLabel("本期专项扣除（仅工资薪金有效，如 3378.00）")
+        val etSpecial = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+            setText(if (existing != null) TaxCalc.fmt(existing.specialDeduction) else "3378.00")
+        }
+        layout.addView(etSpecial)
+
+        addLabel("已申报税额（留空则自动按实际公式计算）")
+        val etTax = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+            setText(if (existing != null) TaxCalc.fmt(existing.tax) else "")
+        }
         layout.addView(etTax)
+
+        addLabel("扣缴义务人名称")
+        val etCompany = EditText(this).apply {
+            setText(existing?.company ?: TaxCalc.DEFAULT_COMPANY)
+        }
         layout.addView(etCompany)
+
+        addLabel("纳税人识别号")
+        val etTaxId = EditText(this).apply {
+            setText(existing?.taxId ?: TaxCalc.DEFAULT_TAX_ID)
+        }
         layout.addView(etTaxId)
+
+        addLabel("主管税务机关")
+        val etAuth = EditText(this).apply {
+            setText(existing?.authority ?: TaxCalc.DEFAULT_AUTHORITY)
+        }
         layout.addView(etAuth)
 
+        addLabel("申报日期（留空默认次月15日）")
+        val etDeclare = EditText(this).apply {
+            setText(existing?.declareDate ?: "")
+        }
+        layout.addView(etDeclare)
+
         AlertDialog.Builder(this)
-            .setTitle("新增月份明细（长按列表项可删除）")
-            .setView(layout)
-            .setPositiveButton("添加") { _, _ ->
+            .setTitle(if (existing == null) "新增明细记录" else "编辑 ${existing.month} 记录")
+            .setView(scroll)
+            .setPositiveButton("保存") { _, _ ->
+                val sub = subTypes[spSub.selectedItemPosition]
+                val category = if (sub.contains("劳务")) "劳务报酬" else "工资薪金"
                 val month = etMonth.text.toString().trim()
                 val income = etIncome.text.toString().toDoubleOrNull() ?: 0.0
-                val tax = etTax.text.toString().toDoubleOrNull() ?: 0.0
-                val company = etCompany.text.toString().trim().ifEmpty { "示例科技有限公司" }
-                val taxId = etTaxId.text.toString().trim().ifEmpty { "91110108MA01888888" }
-                val auth = etAuth.text.toString().trim().ifEmpty { "国家税务总局北京市海淀区税务局" }
+                val special = if (sub == "正常工资薪金") etSpecial.text.toString().toDoubleOrNull() ?: 0.0 else 0.0
+                val manualTax = etTax.text.toString().trim().toDoubleOrNull()
+                val company = etCompany.text.toString().trim().ifEmpty { TaxCalc.DEFAULT_COMPANY }
+                val taxId = etTaxId.text.toString().trim().ifEmpty { TaxCalc.DEFAULT_TAX_ID }
+                val auth = etAuth.text.toString().trim().ifEmpty { TaxCalc.DEFAULT_AUTHORITY }
+                val declareDate = etDeclare.text.toString().trim().ifEmpty { TaxCalc.nextMonthDate(month) }
 
-                if (month.isNotEmpty()) {
-                    records.add(0, TaxRecord(month, income, tax, company, taxId, auth))
-                    saveRecords()
-                    renderList()
+                if (month.isEmpty()) return@setPositiveButton
+
+                val target = if (existing != null) {
+                    existing.month = month
+                    existing.category = category
+                    existing.subCategory = sub
+                    existing.income = income
+                    existing.specialDeduction = special
+                    existing.company = company
+                    existing.taxId = taxId
+                    existing.authority = auth
+                    existing.declareDate = declareDate
+                    existing
+                } else {
+                    val item = TaxRecord(
+                        id = UUID.randomUUID().toString(),
+                        month = month,
+                        category = category,
+                        subCategory = sub,
+                        income = income,
+                        tax = 0.0,
+                        specialDeduction = special,
+                        company = company,
+                        taxId = taxId,
+                        authority = auth,
+                        channel = "其他",
+                        declareDate = declareDate
+                    )
+                    records.add(item)
+                    item
                 }
+
+                if (manualTax != null) {
+                    target.tax = TaxCalc.round2(manualTax)
+                } else {
+                    when (sub) {
+                        "全年一次性奖金收入" -> target.tax = TaxCalc.calcBonusTax(income).tax
+                        "一般劳务报酬所得" -> target.tax = TaxCalc.calcLaborTax(income).tax
+                        "其他连续劳务报酬" -> target.tax = 0.0
+                        else -> TaxCalc.recalculateSalaryYear(records, month.take(4), company)
+                    }
+                }
+
+                TaxStore.save(this, records)
+                currentYear = month.take(4)
+                renderList()
             }
             .setNegativeButton("取消", null)
             .show()
