@@ -2,24 +2,38 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#F5F6F8"
+    android:background="#F4F5F7"
     android:orientation="vertical">
 
+    <!-- 顶部导航栏 -->
     <RelativeLayout
         android:layout_width="match_parent"
-        android:layout_height="52dp"
+        android:layout_height="48dp"
         android:background="#FFFFFF"
-        android:paddingHorizontal="14dp">
+        android:paddingStart="10dp"
+        android:paddingEnd="14dp">
 
-        <TextView
+        <LinearLayout
             android:id="@+id/btnDetailBack"
             android:layout_width="wrap_content"
             android:layout_height="match_parent"
             android:layout_alignParentStart="true"
-            android:gravity="center"
-            android:text="‹ 返回"
-            android:textColor="#1677FF"
-            android:textSize="16sp" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingEnd="10dp">
+
+            <ImageView
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:src="@drawable/ic_back_blue" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="返回"
+                android:textColor="#2E7BF6"
+                android:textSize="16sp" />
+        </LinearLayout>
 
         <TextView
             android:layout_width="wrap_content"
@@ -27,9 +41,8 @@
             android:layout_centerInParent="true"
             android:gravity="center"
             android:text="收入纳税明细详情"
-            android:textColor="#1F2937"
-            android:textSize="17sp"
-            android:textStyle="bold" />
+            android:textColor="#1F2329"
+            android:textSize="18sp" />
 
         <TextView
             android:id="@+id/btnAppeal"
@@ -38,53 +51,24 @@
             android:layout_alignParentEnd="true"
             android:gravity="center"
             android:text="申诉"
-            android:textColor="#1677FF"
+            android:textColor="#2E7BF6"
             android:textSize="15sp" />
     </RelativeLayout>
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="0.5dp"
+        android:background="#E5E7EB" />
 
     <ScrollView
         android:layout_width="match_parent"
         android:layout_height="match_parent">
 
         <LinearLayout
+            android:id="@+id/detailScrollContent"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:paddingBottom="24dp">
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:paddingHorizontal="16dp"
-                android:paddingVertical="10dp"
-                android:text="纳税明细信息"
-                android:textColor="#6B7280"
-                android:textSize="14sp" />
-
-            <LinearLayout
-                android:id="@+id/detailInfoContainer"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:background="#FFFFFF"
-                android:orientation="vertical"
-                android:paddingHorizontal="16dp" />
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:paddingHorizontal="16dp"
-                android:paddingVertical="10dp"
-                android:text="本期收入与扣除详情"
-                android:textColor="#6B7280"
-                android:textSize="14sp" />
-
-            <LinearLayout
-                android:id="@+id/deductionContainer"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:background="#FFFFFF"
-                android:orientation="vertical"
-                android:paddingHorizontal="16dp" />
-        </LinearLayout>
+            android:paddingBottom="28dp" />
     </ScrollView>
 </LinearLayout>
